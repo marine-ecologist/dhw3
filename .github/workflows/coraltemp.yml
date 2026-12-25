@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       months:
-        description: Historical months to add in this run (0 to 490)
+        description: Past months to add in this run (0 to 490)
         type: number
         default: 12
 permissions:
@@ -42,7 +42,7 @@ jobs:
           git commit -qm "Update CoralTemp through $(cat ../data/CRW_DHWmax.csv.date)"
           git pull -q --rebase
           git push -q
-      - name: Add historical months, one commit each
+      - name: Add past months of DHW, one commit each
         run: |
           [[ "$MONTHS" =~ ^[0-9]{1,3}$ ]]
           for ((i=0; i<MONTHS; i++)); do
@@ -55,3 +55,17 @@ jobs:
             git push -q
             echo "Completed through $through" >> "$GITHUB_STEP_SUMMARY"
           done
+      - name: Add past months of all statistics, one commit each
+        run: |
+          for ((i=0; i<MONTHS; i++)); do
+            Rscript stats.R 1
+            if ! test -d stats; then break; fi
+            git add stats
+            if git diff --cached --quiet; then break; fi
+            month=$(git diff --cached --name-only | grep -oE '[0-9]{4}-[0-9]{2}')
+            git commit -qm "Add daily reef statistics for $month"
+            git pull -q --rebase
+            git push -q
+            echo "Added statistics for $month" >> "$GITHUB_STEP_SUMMARY"
+          done
+ 
