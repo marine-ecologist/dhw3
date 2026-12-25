@@ -1,5 +1,5 @@
 # Run inside crw/: Rscript test.R. Synthetic data in a temporary folder; no downloads.
-source("history.R")
+source("stats.R")
 fails <- function(expr) inherits(try(expr,silent=TRUE),"try-error")
 day <- as.Date
 box <- tempfile("test-"); dir.create(box)
@@ -52,5 +52,23 @@ log <- read.csv(at("past","history.csv"))
 stopifnot(nrow(log)==490,sum(log$rows)==14892*3,log$start[1]=="1985-03-25",log$end[490]=="2025-12-31")
 cat("changed",file=at("past",log$file[1]))
 stopifnot(fails(past(1)))
+
+# Daily statistics: reef A is a quarter in cell 1 and three quarters in cell 2.
+writeLines(c("lon,lat,mmm",paste(lon,-16,c(29,30,28,27),sep=",")),at("mmm.csv"))
+clean <- function(folder) backfill(1,at("a.csv"),at("w.csv"),at(folder),function(d,cells) c(2,6,1,0))
+suppressMessages(clean("fresh"))
+grids <- function(day,cells,product) switch(product,sst=c(30,31,28.5,NA),ssta=c(1,2,.5,NA),alert=c(4,2,1,NA))
+stat <- function(fetch,out="stats") suppressMessages(add_stats(5,at("a.csv"),at("w.csv"),at("mmm.csv"),at("fresh"),at(out),fetch,2L))
+stopifnot(stat(grids)==1,stat(grids)==0)
+x <- read.csv(at("stats","CRW_1985-03.csv.xz"),na.strings="",colClasses=c(ID="character"))
+stopifnot(nrow(x)==21,identical(names(x),stats_columns),identical(x$ID,rep(c("A","B","NA"),each=7)))
+first <- function(id) unlist(x[x$ID==id,-(1:2)][1,])
+stopifnot(identical(unname(first("A")),c("30.75","1.75","29.75","1","5","2","4","1")),
+          identical(unname(first("B")),c("28.5","0.5","28","0.5","1","1","1","1")),
+          identical(unname(first("NA")),c(rep("NA",4),"0",rep("NA",2),"1")))
+# A failed download, or grids that disagree on coverage, must not leave a file behind.
+stopifnot(fails(stat(function(day,cells,product) if(product=="ssta") stop("404") else grids(day,cells,product),"bad")),
+          fails(stat(function(day,cells,product) if(product=="ssta") rep(1,4) else grids(day,cells,product),"bad")),
+          !length(list.files(at("bad"),"^CRW_")))
 unlink(box,recursive=TRUE)
 message("All checks passed")

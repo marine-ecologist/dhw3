@@ -1,9 +1,9 @@
 # Run inside crw/: Rscript update.R. Dependencies: ncdf4 and curl CLI.
 library(ncdf4)
-read_grid <- function(file, cells, day) {
+read_grid <- function(file,cells,day,key=c("degree_heating_week","dhw","DHW"),low=0,high=100) {
   nc <- nc_open(file)
   on.exit(nc_close(nc))
-  key <- intersect(c("degree_heating_week","dhw","DHW"),names(nc$var))
+  key <- intersect(key,names(nc$var))
   stopifnot(length(key)==1)
   dims <- nc$var[[key]]$dim
   nm <- vapply(dims,function(d)d$name,"")
@@ -23,7 +23,7 @@ read_grid <- function(file, cells, day) {
   z <- ncvar_get(nc,key,start=c(min(i),min(j),1),
     count=c(diff(range(i))+1,diff(range(j))+1,1),collapse_degen=FALSE)
   v <- z[cbind(i-min(i)+1,j-min(j)+1,1)]
-  stopifnot(any(is.finite(v)),all(is.na(v) | (v>=0 & v<=100)))
+  stopifnot(any(is.finite(v)),all(is.na(v) | (v>=low & v<=high)))
   v
 }
 fetch_day <- function(day,cells) {
