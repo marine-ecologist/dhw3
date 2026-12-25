@@ -1,0 +1,57 @@
+name: CoralTemp reef DHW
+on:
+  schedule:
+    - cron: '37 21 * * *'
+  workflow_dispatch:
+    inputs:
+      months:
+        description: Historical months to add in this run (0 to 490)
+        type: number
+        default: 12
+permissions:
+  contents: write
+concurrency:
+  group: coraltemp
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+    working-directory: crw
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      MONTHS: ${{ github.event.inputs.months || 12 }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install NetCDF reader
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends r-base-core r-cran-ncdf4
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Check the scripts on synthetic data
+        run: Rscript test.R
+      - name: Update the current year
+        run: |
+          Rscript update.R
+          if ! test -f state.rds; then exit 0; fi
+          git add state.rds daily ../data/CRW_DHWmax.csv ../data/CRW_DHWmax.csv.date
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -qm "Update CoralTemp through $(cat ../data/CRW_DHWmax.csv.date)"
+          git pull -q --rebase
+          git push -q
+      - name: Add historical months, one commit each
+        run: |
+          [[ "$MONTHS" =~ ^[0-9]{1,3}$ ]]
+          for ((i=0; i<MONTHS; i++)); do
+            Rscript history.R 1
+            git add daily
+            if git diff --cached --quiet; then break; fi
+            through=$(tail -1 daily/history.csv | cut -d, -f3 | tr -d '"')
+            git commit -qm "Backfill daily CoralTemp through $through"
+            git pull -q --rebase
+            git push -q
+            echo "Completed through $through" >> "$GITHUB_STEP_SUMMARY"
+          done
